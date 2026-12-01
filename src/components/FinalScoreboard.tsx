@@ -37,6 +37,16 @@ type Props = {
   myName: string;
 };
 
+/** "X wins!", or every name when the top score is shared: a tie at the top
+ * is two (or more) winners, never one picked by seat order. */
+function winTitle(standings: Array<{ name: string; rank: number }>, myName: string): string {
+  const top = standings.filter((s) => s.rank === 1).map((s) => s.name);
+  if (top.length <= 1) return top[0] === myName ? 'You win!' : `${top[0] ?? ''} wins!`;
+  // You first, then the others in seat order.
+  const names = top.includes(myName) ? ['You', ...top.filter((n) => n !== myName)] : top;
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]} win!`;
+}
+
 const MEDAL: Record<number, string> = { 1: '🥇', 2: '🥈', 3: '🥉' };
 const POSITIONS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th'];
 export function FinalScoreboard({ room, myName }: Props) {
@@ -236,8 +246,8 @@ export function FinalScoreboard({ room, myName }: Props) {
         }`}
       >
         <CrownTitle
-          title={standings[0]?.name === myName ? 'You win!' : `${standings[0]?.name} wins!`}
-          iWon={standings[0]?.name === myName}
+          title={winTitle(standings, myName)}
+          iWon={standings.some((s) => s.rank === 1 && s.name === myName)}
         />
 
         {/* Wide screens: replay, recap and the round table on the left;

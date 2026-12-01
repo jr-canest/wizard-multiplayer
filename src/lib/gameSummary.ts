@@ -158,7 +158,8 @@ export function buildAISummaryPayload(room: RoomDoc): AISummaryPayload {
       rank: 0,
     }))
     .sort((a, b) => b.score - a.score)
-    .map((s, i) => ({ ...s, rank: i + 1 }));
+    // Level scores share a place (1, 1, 3 …): a tie at the top is two winners.
+    .map((s, _i, all) => ({ ...s, rank: all.findIndex((o) => o.score === s.score) + 1 }));
 
   const totals = runningTotalsFromLog(room);
 
@@ -301,7 +302,8 @@ export function getFallbackSummary(room: RoomDoc): string {
       rank: 0,
     }))
     .sort((a, b) => b.score - a.score)
-    .map((s, i) => ({ ...s, rank: i + 1 }));
+    // Level scores share a place (1, 1, 3 …): a tie at the top is two winners.
+    .map((s, _i, all) => ({ ...s, rank: all.findIndex((o) => o.score === s.score) + 1 }));
 
   if (standings.length < 2) return '';
 
