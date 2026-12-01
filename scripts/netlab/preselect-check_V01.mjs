@@ -41,6 +41,7 @@ const state = () => page.evaluate(() => {
     th: r.trickHistory.length, tip: r.trickInProgress.length,
     hand: cards.length,
     queued: document.querySelector('[data-queued]')?.getAttribute('data-hand-card') ?? null,
+    armed: document.querySelector('[data-armed]')?.getAttribute('data-hand-card') ?? null,
     glow: !!document.querySelector('.animate-legal-glow'),
     note: /follow suit/.test(document.body.textContent),
     strip: document.querySelector('[data-action-strip]')?.textContent.trim() ?? '',
@@ -50,6 +51,7 @@ const state = () => page.evaluate(() => {
 const cardPoint = (pick) => page.evaluate((pick) => {
   let els = [...document.querySelectorAll('[data-hand-card]')].filter((e) => getComputedStyle(e).visibility !== 'hidden');
   if (pick === 'glow') els = els.filter((e) => e.classList.contains('animate-legal-glow'));
+  else if (pick !== 'any') els = els.filter((e) => e.getAttribute('data-hand-card') === pick);
   if (!els.length) return null;
   const el = els[Math.floor(Math.random() * els.length)];
   const b = el.getBoundingClientRect();
@@ -62,6 +64,7 @@ const cardPoint = (pick) => page.evaluate((pick) => {
 
 const log = [];
 const say = (...a) => { const line = a.join(' '); log.push(line); console.log(line); };
+let oneTapSets = 0, armedSeen = 0, shotArmed = false;
 let picks = 0, drops = 0, manual = 0, played = 0, dealt = 0;
 let lastHand = null, lastRound = 0, noteSeen = false, shotQueued = false, shotNote = false, myTurnSince = 0;
 const t0 = Date.now();
@@ -93,7 +96,21 @@ while (Date.now() - t0 < 8 * 60_000) {
     if (!s.queued && s.hand > 0) {
       const c = await cardPoint('any');
       if (c) {
+        // First tap only arms the card; the second one sets it.
         await page.mouse.click(c.x, c.y);
+        await sleep(200);
+        const mid = await state();
+        if (mid?.queued) { oneTapSets++; say(`r${s.round} ONE TAP SET ${mid.queued}: should not happen`); }
+        if (mid?.armed === c.id) {
+          armedSeen++;
+          if (!shotArmed && mid.hand >= 4 && !mid.glow) {
+            const buf = await page.screenshot({ clip: { x: 0, y: 440, width: W, height: 404 } });
+            // Keep it only if the tag was still up (the turn may have come).
+            if ((await state())?.armed === c.id) { shotArmed = true; fs.writeFileSync(path.join(OUT, 'armed.png'), buf); }
+          }
+          const c2 = await cardPoint(c.id);
+          if (c2) await page.mouse.click(c2.x, c2.y);
+        }
         await sleep(150);
         const after = await state();
         if (after?.queued) {
@@ -106,6 +123,7 @@ while (Date.now() - t0 < 8 * 60_000) {
   }
   await sleep(80);
 }
+say(`first taps that armed ${armedSeen}, first taps that set a card ${oneTapSets} (must be 0)`);
 say(`cards dealt ${dealt}, picks set ${picks}, dropped for suit ${drops}, played by hand ${manual}, went down by themselves ${dealt - manual}`);
 fs.writeFileSync(path.join(OUT, 'log.txt'), log.join('\n'));
 await browser.close();

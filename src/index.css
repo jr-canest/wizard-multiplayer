@@ -411,6 +411,18 @@ button:focus-visible {
   pointer-events: none;
   animation: card-queued-tag-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.4) backwards;
 }
+/* First tap: armed, not set yet. Outline only, so the filled cream tag
+ * and ring keep meaning "this card will play". */
+.card-armed {
+  box-shadow: 0 0 0 2px rgba(247, 240, 221, 0.55);
+  border-radius: 0.375rem;
+}
+.card-armed-tag {
+  padding: 3px 7px;
+  background: #0b1226;
+  color: #f7f0dd;
+  border: 1px solid rgba(247, 240, 221, 0.7);
+}
 @keyframes card-queued-tag-in {
   0%   { opacity: 0; transform: translateX(-50%) scale(0.4); }
   100% { opacity: 1; transform: translateX(-50%) scale(1); }

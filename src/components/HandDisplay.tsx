@@ -23,6 +23,9 @@ type Props = {
 // The beat between the turn arriving and a pre-selected card going down,
 // so the card before it is seen landing first.
 const QUEUED_PLAY_DELAY_MS = 350;
+// Pre-selecting takes two taps on the same card, so a stray touch never
+// sets one: the first tap arms it ("TAP AGAIN") for this long.
+const ARM_MS = 3000;
 
 type DragState = {
   index: number;
@@ -63,6 +66,12 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
   const [drag, setDrag] = useState<DragState | null>(null);
   const [pending, setPending] = useState<PendingState | null>(null);
   const pendingTimerRef = useRef<number | null>(null);
+  const [armedId, setArmedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!armedId) return;
+    const t = window.setTimeout(() => setArmedId(null), ARM_MS);
+    return () => window.clearTimeout(t);
+  }, [armedId]);
   const moveRafRef = useRef<number | null>(null);
   const lastMoveRef = useRef<{ x: number; y: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -289,10 +298,16 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
       } else if (onQueue) {
         const id = cardId(hand![index]);
         if (queuedId === id) {
+          // One tap clears a pick.
           onQueue(null);
-        } else {
+          setArmedId(null);
+        } else if (armedId === id || (moved && dropped)) {
+          // Second tap on the armed card, or a drag onto the table.
           onQueue(id);
+          setArmedId(null);
           playCardSetSound();
+        } else {
+          setArmedId(id);
         }
       }
     }
@@ -326,7 +341,9 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
           const id = cardId(card);
           const isPending = pending?.cardId === id;
           const isQueued = queuedId === id && !isPending;
-          const liftY = isQueued ? -22 : 0;
+          // Armed only shows while waiting: on your turn a tap just plays.
+          const isArmed = armedId === id && !onPlay && !isQueued && !isPending;
+          const liftY = isQueued ? -22 : isArmed ? -10 : 0;
 
           const cardKey = `${card.kind}-${i}-${
             card.kind === 'standard' ? `${card.suit}${card.rank}` : card.id
@@ -375,6 +392,7 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
               key={cardKey}
               data-hand-card={id}
               data-queued={isQueued ? '' : undefined}
+              data-armed={isArmed ? '' : undefined}
               onPointerDown={(e) => handlePointerDown(e, i)}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
@@ -386,6 +404,7 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
                   ? 'animate-legal-glow'
                   : '',
                 isQueued && !isDragging ? 'card-queued' : '',
+                isArmed && !isDragging ? 'card-armed' : '',
                 isDragging
                   ? 'ring-4 ring-gold-300 shadow-[0_0_30px_rgba(254,205,70,0.95)]'
                   : '',
@@ -393,6 +412,9 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
               style={fixedStyle ?? fanStyle}
             >
               <CardImage card={card} size={cardSize} faded={!cardLegal} />
+              {isArmed && !isDragging && (
+                <span className="card-queued-tag card-armed-tag">TAP AGAIN</span>
+              )}
               {isQueued && !isDragging && (
                 <span className="card-queued-tag">
                   <CheckIcon size={10} />
