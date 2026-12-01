@@ -103,13 +103,17 @@ while (Date.now() - t0 < 8 * 60_000) {
         if (mid?.queued) { oneTapSets++; say(`r${s.round} ONE TAP SET ${mid.queued}: should not happen`); }
         if (mid?.armed === c.id) {
           armedSeen++;
-          if (!shotArmed && mid.hand >= 4 && !mid.glow) {
-            const buf = await page.screenshot({ clip: { x: 0, y: 440, width: W, height: 404 } });
+          if (!shotArmed && mid.hand >= 3 && !mid.glow) {
+            const buf = await page.screenshot({ clip: { x: 0, y: 380, width: W, height: 464 } });
             // Keep it only if the tag was still up (the turn may have come).
             if ((await state())?.armed === c.id) { shotArmed = true; fs.writeFileSync(path.join(OUT, 'armed.png'), buf); }
           }
+          // A second tap on the card must not set it either: only Yes does.
           const c2 = await cardPoint(c.id);
           if (c2) await page.mouse.click(c2.x, c2.y);
+          await sleep(120);
+          if ((await state())?.queued) { oneTapSets++; say(`r${s.round} TWO TAPS SET a card: should not happen`); }
+          await page.evaluate(() => [...document.querySelectorAll('[data-preselect-ask] button')].find((b) => b.textContent.trim() === 'Yes')?.click());
         }
         await sleep(150);
         const after = await state();
@@ -123,7 +127,8 @@ while (Date.now() - t0 < 8 * 60_000) {
   }
   await sleep(80);
 }
-say(`first taps that armed ${armedSeen}, first taps that set a card ${oneTapSets} (must be 0)`);
+say(`ended: ${(await state())?.status} round ${(await state())?.round} after ${Math.round((Date.now() - t0) / 1000)} s`);
+say(`taps that asked ${armedSeen}, taps on a card that set it without Yes ${oneTapSets} (must be 0)`);
 say(`cards dealt ${dealt}, picks set ${picks}, dropped for suit ${drops}, played by hand ${manual}, went down by themselves ${dealt - manual}`);
 fs.writeFileSync(path.join(OUT, 'log.txt'), log.join('\n'));
 await browser.close();

@@ -17,7 +17,7 @@ import { GameChat } from './GameChat';
 import { UndoStripBar } from './OverlayBanner';
 import { CommentaryCard, TONE_STYLE, useCommentary } from './CommentaryOverlay';
 import { trickCallout, type TrickCallout } from '../lib/trickCallout';
-import { playCardSound } from '../lib/sounds';
+import { playCardSound, playCardSetSound } from '../lib/sounds';
 import { useGameSounds } from '../hooks/useGameSounds';
 import { GameMenu } from './GameMenu';
 import { UndoVoteModal } from './UndoVoteModal';
@@ -253,6 +253,8 @@ export function GameView({ room, players, myName }: Props) {
   // the trick's lead suit makes it illegal.
   const [queuedId, setQueuedId] = useState<string | null>(null);
   const [queueNote, setQueueNote] = useState<string | null>(null);
+  // The card a tap is asking about: nothing is set until Yes in the strip.
+  const [armedId, setArmedId] = useState<string | null>(null);
   const canPlayNow = room.status === 'playing' && isMyTurn && !playLocked;
   // Once my card is in this trick, the lead suit on the table says nothing
   // about the next one, so every card can be picked.
@@ -265,7 +267,22 @@ export function GameView({ room, players, myName }: Props) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setQueuedId(null);
+    setArmedId(null);
   }, [room.currentRound, room.status, votePaused]);
+  // The question goes away when the turn comes (a tap just plays then) or
+  // the card is no longer one that could be picked.
+  const armedIdx =
+    armedId && displayHand
+      ? displayHand.findIndex((c) => cardId(c) === armedId)
+      : -1;
+  const armedStale =
+    armedId !== null &&
+    (canPlayNow || armedIdx < 0 || (!!handLegal && !handLegal[armedIdx]));
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (armedStale) setArmedId(null);
+  }, [armedStale]);
+  const askingPreselect = armedId !== null && !armedStale && canQueue;
   const queuedIdx =
     queuedId && displayHand
       ? displayHand.findIndex((c) => cardId(c) === queuedId)
@@ -762,7 +779,35 @@ export function GameView({ room, players, myName }: Props) {
               {/* Left-side undo. Lives inside the strip (no layout push)
                   and overrides the centered primary so the player isn't
                   reading two competing CTAs at once. */}
-              {showUndoInStrip && (
+              {askingPreselect && (
+                <div
+                  data-preselect-ask
+                  className="absolute inset-y-0 left-0 right-[68px] z-20 pl-3 flex items-center justify-center gap-2"
+                >
+                  <span className="text-[12px] text-cream-bright font-semibold mr-1">
+                    Play it on your turn?
+                  </span>
+                  <button
+                    type="button"
+                    className="rounded-md px-3.5 py-1.5 text-[12px] font-bold bg-cream-bright text-[#0b1226] active:opacity-80"
+                    onClick={() => {
+                      setQueuedId(armedId);
+                      setArmedId(null);
+                      playCardSetSound();
+                    }}
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-md px-3.5 py-1.5 text-[12px] font-bold border border-cream/50 text-cream active:opacity-80"
+                    onClick={() => setArmedId(null)}
+                  >
+                    No
+                  </button>
+                </div>
+              )}
+              {showUndoInStrip && !askingPreselect && (
                 <div className="relative z-10 flex items-center pr-2 max-w-[75%]">
                   <UndoStripBar room={room} myName={myName} />
                 </div>
@@ -770,7 +815,7 @@ export function GameView({ room, players, myName }: Props) {
               {/* Center column is absolutely positioned so the right-side
                   bid badge can't shift it off-axis. Hidden while the undo
                   occupies the strip. */}
-              {!showUndoInStrip && (
+              {!showUndoInStrip && !askingPreselect && (
                 <div className="absolute inset-0 px-3 flex flex-col items-center justify-center gap-0.5 pointer-events-none">
                   {queuedId && !isPlayingTurn ? (
                     <>
@@ -834,6 +879,8 @@ export function GameView({ room, players, myName }: Props) {
             onPlay={canPlayNow ? handlePlay : undefined}
             onQueue={canQueue || canPlayNow ? setQueuedId : undefined}
             queuedId={queuedId}
+            onArm={canQueue ? setArmedId : undefined}
+            armedId={askingPreselect ? armedId : null}
           />
           {queueNote && !playError && (
             <p className="text-[12px] text-navy-200 text-center mt-1">

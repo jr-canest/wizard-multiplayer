@@ -3,7 +3,6 @@ import type { Card } from '../lib/types';
 import { CardImage } from './CardImage';
 import { cardId } from '../lib/cardId';
 import { CheckIcon } from './Icons';
-import { playCardSetSound } from '../lib/sounds';
 import { getUIZoom } from '../hooks/useUIScale';
 
 type Props = {
@@ -18,14 +17,16 @@ type Props = {
    * or null to clear. */
   onQueue?: (cardId: string | null) => void;
   queuedId?: string | null;
+  /** A tap never sets a card by itself: it only asks (the card is "armed")
+   * and GameView's strip shows the Yes / No that sets it. */
+  onArm?: (cardId: string | null) => void;
+  armedId?: string | null;
 };
 
 // The beat between the turn arriving and a pre-selected card going down,
 // so the card before it is seen landing first.
 const QUEUED_PLAY_DELAY_MS = 350;
-// Pre-selecting takes two taps on the same card, so a stray touch never
-// sets one: the first tap arms it ("TAP AGAIN") for this long.
-const ARM_MS = 3000;
+
 
 type DragState = {
   index: number;
@@ -62,16 +63,10 @@ const ROW_GAP = 80;
 const FAN_EDGE_ALLOWANCE = 6;
 
 
-export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }: Props) {
+export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId, onArm, armedId }: Props) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [pending, setPending] = useState<PendingState | null>(null);
   const pendingTimerRef = useRef<number | null>(null);
-  const [armedId, setArmedId] = useState<string | null>(null);
-  useEffect(() => {
-    if (!armedId) return;
-    const t = window.setTimeout(() => setArmedId(null), ARM_MS);
-    return () => window.clearTimeout(t);
-  }, [armedId]);
   const moveRafRef = useRef<number | null>(null);
   const lastMoveRef = useRef<{ x: number; y: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -300,14 +295,10 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
         if (queuedId === id) {
           // One tap clears a pick.
           onQueue(null);
-          setArmedId(null);
-        } else if (armedId === id || (moved && dropped)) {
-          // Second tap on the armed card, or a drag onto the table.
-          onQueue(id);
-          setArmedId(null);
-          playCardSetSound();
+          onArm?.(null);
         } else {
-          setArmedId(id);
+          // Tap or drag: only asks. The strip's Yes sets it.
+          onArm?.(id);
         }
       }
     }
@@ -413,7 +404,7 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
             >
               <CardImage card={card} size={cardSize} faded={!cardLegal} />
               {isArmed && !isDragging && (
-                <span className="card-queued-tag card-armed-tag">TAP AGAIN</span>
+                <span className="card-queued-tag card-armed-tag">NEXT?</span>
               )}
               {isQueued && !isDragging && (
                 <span className="card-queued-tag">
