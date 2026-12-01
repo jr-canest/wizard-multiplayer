@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Card } from '../lib/types';
 import { CardImage } from './CardImage';
 import { cardId } from '../lib/cardId';
+import { CheckIcon } from './Icons';
+import { playCardSetSound } from '../lib/sounds';
 import { getUIZoom } from '../hooks/useUIScale';
 
 type Props = {
@@ -286,7 +288,12 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
         playWithPending(index);
       } else if (onQueue) {
         const id = cardId(hand![index]);
-        onQueue(queuedId === id ? null : id);
+        if (queuedId === id) {
+          onQueue(null);
+        } else {
+          onQueue(id);
+          playCardSetSound();
+        }
       }
     }
   }
@@ -319,7 +326,7 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
           const id = cardId(card);
           const isPending = pending?.cardId === id;
           const isQueued = queuedId === id && !isPending;
-          const liftY = isQueued ? -18 : 0;
+          const liftY = isQueued ? -22 : 0;
 
           const cardKey = `${card.kind}-${i}-${
             card.kind === 'standard' ? `${card.suit}${card.rank}` : card.id
@@ -386,6 +393,12 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }
               style={fixedStyle ?? fanStyle}
             >
               <CardImage card={card} size={cardSize} faded={!cardLegal} />
+              {isQueued && !isDragging && (
+                <span className="card-queued-tag">
+                  <CheckIcon size={10} />
+                  NEXT
+                </span>
+              )}
             </div>
           );
         })}

@@ -382,6 +382,38 @@ button:focus-visible {
 .card-queued {
   box-shadow: 0 0 0 3px #f7f0dd, 0 8px 18px rgba(0, 0, 0, 0.55);
   border-radius: 0.375rem;
+  animation: card-queued-in 0.45s ease-out backwards;
+}
+/* One ring that opens out as the pick registers. */
+@keyframes card-queued-in {
+  0%   { box-shadow: 0 0 0 0 #f7f0dd, 0 0 0 0 rgba(247, 240, 221, 0.7), 0 8px 18px rgba(0, 0, 0, 0.55); }
+  100% { box-shadow: 0 0 0 3px #f7f0dd, 0 0 0 16px rgba(247, 240, 221, 0), 0 8px 18px rgba(0, 0, 0, 0.55); }
+}
+/* The label riding on the picked card's top edge. */
+.card-queued-tag {
+  position: absolute;
+  left: 50%;
+  top: -11px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px 3px 5px;
+  border-radius: 999px;
+  background: #f7f0dd;
+  color: #0b1226;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  animation: card-queued-tag-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.4) backwards;
+}
+@keyframes card-queued-tag-in {
+  0%   { opacity: 0; transform: translateX(-50%) scale(0.4); }
+  100% { opacity: 1; transform: translateX(-50%) scale(1); }
 }
 
 /* Inner wrapper animation — only opacity/translateY/scale, so the outer

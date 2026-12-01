@@ -158,6 +158,16 @@ export function playBidSound(n: number): void {
   });
 }
 
+/** A card pre-selected while waiting: two soft notes going up, "noted". */
+export function playCardSetSound(): void {
+  play((ctx, dest, t) => {
+    const bus = tapBus(ctx, dest, 0.2);
+    tone(ctx, bus, 'sine', 659.25, t, 0.8, 0.12);
+    const last = tone(ctx, bus, 'sine', 987.77, t + 0.09, 0.8, 0.2);
+    last.onended = () => bus.disconnect();
+  });
+}
+
 /** A card landing on the felt. Other players' cards are a touch softer. */
 export function playCardSound(mine: boolean): void {
   play((ctx, dest, t) => {

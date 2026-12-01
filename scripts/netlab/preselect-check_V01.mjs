@@ -98,7 +98,8 @@ while (Date.now() - t0 < 8 * 60_000) {
         const after = await state();
         if (after?.queued) {
           picks++; say(`r${s.round} set ${after.queued} (turn: ${s.turn}) strip="${after.strip}"`);
-          if (!shotQueued && after.hand >= 3) { shotQueued = true; await page.screenshot({ path: path.join(OUT, 'queued.png') }); }
+          if (!shotQueued && after.hand >= 3) { shotQueued = true; await sleep(450); await page.screenshot({ path: path.join(OUT, 'queued.png') }); }
+          if (after.hand >= 6) { await sleep(450); await page.screenshot({ path: path.join(OUT, `queued-${after.hand}.png`), clip: { x: 0, y: 440, width: W, height: 404 } }); }
         }
       }
     }

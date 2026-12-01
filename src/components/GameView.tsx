@@ -7,6 +7,7 @@ import { TrumpChooser } from './TrumpChooser';
 import { leadsFirstTrick } from '../lib/turnOrder';
 import { HandDisplay } from './HandDisplay';
 import { cardId } from '../lib/cardId';
+import { CheckIcon } from './Icons';
 import { BidModal } from './BidModal';
 import { BidButtonsBar } from './BidButtonsBar';
 import { RoundScoreboard } from './RoundScoreboard';
@@ -771,16 +772,24 @@ export function GameView({ room, players, myName }: Props) {
                   occupies the strip. */}
               {!showUndoInStrip && (
                 <div className="absolute inset-0 px-3 flex flex-col items-center justify-center gap-0.5 pointer-events-none">
-                  {primary && (
-                    <div className="flex items-center justify-center">
-                      {primary}
-                    </div>
-                  )}
                   {queuedId && !isPlayingTurn ? (
-                    <div className="text-[10px] text-cream leading-tight">
-                      Card set: plays on your turn
-                    </div>
+                    <>
+                      <div className="flex items-center justify-center gap-1.5 uppercase tracking-[0.2em] font-black text-cream-bright text-[12px]">
+                        <CheckIcon size={12} />
+                        Card set
+                      </div>
+                      <div className="text-[10px] text-navy-200 leading-tight">
+                        Plays on your turn. Tap it to cancel.
+                      </div>
+                    </>
                   ) : (
+                    primary && (
+                      <div className="flex items-center justify-center">
+                        {primary}
+                      </div>
+                    )
+                  )}
+                  {queuedId && !isPlayingTurn ? null : (
                     lastEvent && (
                       <div className="text-[10px] text-navy-300 leading-tight">
                         {lastEvent}
