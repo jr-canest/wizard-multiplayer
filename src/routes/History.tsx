@@ -568,7 +568,7 @@ export function History() {
                       </div>
                       <div className="space-y-1">
                         {results.map((r, ri) => {
-                          const medal = ri < 3 ? MEDAL_EMOJIS[ri] : null;
+                          const medal = MEDAL_EMOJIS[r.rank - 1] ?? null; // tied scores share a medal
                           const shame = r.shamePoints ?? 0;
                           return (
                             <div
@@ -578,7 +578,7 @@ export function History() {
                               <div className="flex items-center gap-2 min-w-0">
                                 <span
                                   className={`text-xs font-bold w-6 ${
-                                    ri === 0 ? 'text-gold-text' : 'text-navy-200'
+                                    r.rank === 1 ? 'text-gold-text' : 'text-navy-200'
                                   }`}
                                 >
                                   {medal || `${r.rank}.`}
@@ -1167,7 +1167,7 @@ function GameDetailOverlay({
           </p>
           <div className="space-y-1">
             {sortedResults.map((r, ri) => {
-              const medal = ri < 3 ? MEDAL_EMOJIS[ri] : null;
+              const medal = MEDAL_EMOJIS[r.rank - 1] ?? null; // tied scores share a medal
               return (
                 <div
                   key={`${r.playerId ?? r.name}-${ri}`}
@@ -1176,7 +1176,7 @@ function GameDetailOverlay({
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       className={`text-xs font-bold w-6 ${
-                        ri === 0 ? 'text-gold-200' : 'text-navy-200'
+                        r.rank === 1 ? 'text-gold-200' : 'text-navy-200'
                       }`}
                     >
                       {medal || `${r.rank}.`}
