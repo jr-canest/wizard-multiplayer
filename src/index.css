@@ -377,6 +377,13 @@ button:focus-visible {
   border-radius: 0.375rem;
 }
 
+/* A pre-selected card: lifted out of the fan with a steady cream ring.
+ * Not gold and not pulsing: gold means it is your turn. */
+.card-queued {
+  box-shadow: 0 0 0 3px #f7f0dd, 0 8px 18px rgba(0, 0, 0, 0.55);
+  border-radius: 0.375rem;
+}
+
 /* Inner wrapper animation — only opacity/translateY/scale, so the outer
  * wrapper's slot transform (translate + rotate) is preserved. */
 @keyframes play-in {

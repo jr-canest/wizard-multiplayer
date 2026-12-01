@@ -6,6 +6,7 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { TrumpChooser } from './TrumpChooser';
 import { leadsFirstTrick } from '../lib/turnOrder';
 import { HandDisplay } from './HandDisplay';
+import { cardId } from '../lib/cardId';
 import { BidModal } from './BidModal';
 import { BidButtonsBar } from './BidButtonsBar';
 import { RoundScoreboard } from './RoundScoreboard';
@@ -243,6 +244,45 @@ export function GameView({ room, players, myName }: Props) {
   const legal = rawLegal && sortedHand
     ? sortedHand.map((s) => rawLegal[s.originalIndex])
     : rawLegal;
+
+  // Pre-selected card (2026-12-01): while waiting, a tap on a card sets it
+  // to play by itself when the turn comes; HandDisplay fires it. Kept on
+  // this phone only, the server never hears about it. It is dropped when
+  // the round or phase changes, when an undo vote opens, and the moment
+  // the trick's lead suit makes it illegal.
+  const [queuedId, setQueuedId] = useState<string | null>(null);
+  const [queueNote, setQueueNote] = useState<string | null>(null);
+  const canPlayNow = room.status === 'playing' && isMyTurn && !playLocked;
+  // Once my card is in this trick, the lead suit on the table says nothing
+  // about the next one, so every card can be picked.
+  const playedThisTrick =
+    optimisticPlay !== null ||
+    room.trickInProgress.some((p) => p.playerName === myName);
+  const handLegal = !canPlayNow && playedThisTrick ? undefined : legal;
+  const canQueue =
+    room.status === 'playing' && !canPlayNow && !votePaused && !dealingActive;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setQueuedId(null);
+  }, [room.currentRound, room.status, votePaused]);
+  const queuedIdx =
+    queuedId && displayHand
+      ? displayHand.findIndex((c) => cardId(c) === queuedId)
+      : -1;
+  const queuedGone = queuedId !== null && queuedIdx < 0;
+  const queuedIllegal =
+    queuedIdx >= 0 && !!handLegal && !handLegal[queuedIdx];
+  useEffect(() => {
+    if (!queuedGone && !queuedIllegal) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setQueuedId(null);
+    if (queuedIllegal) setQueueNote('Your pick has to follow suit. Pick again.');
+  }, [queuedGone, queuedIllegal]);
+  useEffect(() => {
+    if (!queueNote) return;
+    const t = window.setTimeout(() => setQueueNote(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [queueNote]);
 
   // Returns false when the play didn't go through (double-tap while one is
   // in flight, or a server rejection) so HandDisplay can un-hide the card
@@ -736,10 +776,16 @@ export function GameView({ room, players, myName }: Props) {
                       {primary}
                     </div>
                   )}
-                  {lastEvent && (
-                    <div className="text-[10px] text-navy-300 leading-tight">
-                      {lastEvent}
+                  {queuedId && !isPlayingTurn ? (
+                    <div className="text-[10px] text-cream leading-tight">
+                      Card set: plays on your turn
                     </div>
+                  ) : (
+                    lastEvent && (
+                      <div className="text-[10px] text-navy-300 leading-tight">
+                        {lastEvent}
+                      </div>
+                    )
                   )}
                 </div>
               )}
@@ -774,14 +820,17 @@ export function GameView({ room, players, myName }: Props) {
         >
           <HandDisplay
             hand={displayHand}
-            legal={legal}
-            isMyTurn={room.status === 'playing' && isMyTurn && !playLocked}
-            onPlay={
-              room.status === 'playing' && isMyTurn && !playLocked
-                ? handlePlay
-                : undefined
-            }
+            legal={handLegal}
+            isMyTurn={canPlayNow}
+            onPlay={canPlayNow ? handlePlay : undefined}
+            onQueue={canQueue || canPlayNow ? setQueuedId : undefined}
+            queuedId={queuedId}
           />
+          {queueNote && !playError && (
+            <p className="text-[12px] text-navy-200 text-center mt-1">
+              {queueNote}
+            </p>
+          )}
           {playError && (
             <p className="text-sm text-rose-300 text-center mt-1">
               {playError}

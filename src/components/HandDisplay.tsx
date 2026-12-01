@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Card } from '../lib/types';
 import { CardImage } from './CardImage';
+import { cardId } from '../lib/cardId';
 import { getUIZoom } from '../hooks/useUIScale';
 
 type Props = {
@@ -10,7 +11,16 @@ type Props = {
    * the card is then restored to the fan immediately. */
   onPlay?: (index: number) => void | boolean | Promise<boolean | void>;
   isMyTurn?: boolean;
+  /** Pre-select: while it is not your turn, a tap sets (or clears) the
+   * card that plays by itself when the turn comes. Gets the card's id,
+   * or null to clear. */
+  onQueue?: (cardId: string | null) => void;
+  queuedId?: string | null;
 };
+
+// The beat between the turn arriving and a pre-selected card going down,
+// so the card before it is seen landing first.
+const QUEUED_PLAY_DELAY_MS = 350;
 
 type DragState = {
   index: number;
@@ -46,12 +56,8 @@ const ROW_GAP = 80;
 // rightward nudge to clear the left edge, and ran off the right one).
 const FAN_EDGE_ALLOWANCE = 6;
 
-function cardId(card: Card): string {
-  if (card.kind === 'standard') return `s-${card.suit}-${card.rank}`;
-  return `${card.kind}-${card.id}`;
-}
 
-export function HandDisplay({ hand, legal, onPlay, isMyTurn }: Props) {
+export function HandDisplay({ hand, legal, onPlay, isMyTurn, onQueue, queuedId }: Props) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [pending, setPending] = useState<PendingState | null>(null);
   const pendingTimerRef = useRef<number | null>(null);
@@ -98,6 +104,51 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn }: Props) {
       }
     };
   }, []);
+
+  // A pre-selected card plays itself once the turn is here. The timer only
+  // depends on "can play" and the card's id (stable values), and reads the
+  // rest through a ref, so a snapshot arriving mid-beat cannot cancel it.
+  // Hide the card from the fan, fire the play, and restore the card right
+  // away if the play reports failure (otherwise the hand snapshot or the
+  // safety timeout below clears the pending state).
+  function playWithPending(index: number) {
+    if (!onPlay || !hand) return;
+    const id = cardId(hand[index]);
+    setPending({ cardId: id });
+    if (pendingTimerRef.current !== null) {
+      window.clearTimeout(pendingTimerRef.current);
+    }
+    // Safety: restore the card if nothing confirmed the play within 8s.
+    // (Was 2.5s — a slow transaction on a phone outlived it, so the card
+    // popped back into the hand and then vanished again once the server
+    // confirmed. Real failures un-hide immediately via `ok === false`.)
+    pendingTimerRef.current = window.setTimeout(() => {
+      setPending((p) => (p?.cardId === id ? null : p));
+      pendingTimerRef.current = null;
+    }, 8000);
+    Promise.resolve(onPlay(index)).then((ok) => {
+      if (ok === false) {
+        setPending((p) => (p?.cardId === id ? null : p));
+      }
+    });
+  }
+
+  const firePreselectRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    firePreselectRef.current = () => {
+      if (!queuedId || !hand) return;
+      const idx = hand.findIndex((c) => cardId(c) === queuedId);
+      onQueue?.(null);
+      if (idx < 0 || (legal && !legal[idx])) return;
+      playWithPending(idx);
+    };
+  });
+  const canPlay = !!onPlay;
+  useEffect(() => {
+    if (!canPlay || !queuedId) return;
+    const t = window.setTimeout(() => firePreselectRef.current(), QUEUED_PLAY_DELAY_MS);
+    return () => window.clearTimeout(t);
+  }, [canPlay, queuedId]);
 
   if (!hand) {
     return (
@@ -160,33 +211,8 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn }: Props) {
     return useTwoRows && i >= topCount ? i - topCount : i;
   }
 
-  // Hide the card from the fan, fire the play, and restore the card right
-  // away if the play reports failure (otherwise the hand snapshot or the
-  // safety timeout below clears the pending state).
-  function playWithPending(index: number) {
-    if (!onPlay) return;
-    const id = cardId(hand![index]);
-    setPending({ cardId: id });
-    if (pendingTimerRef.current !== null) {
-      window.clearTimeout(pendingTimerRef.current);
-    }
-    // Safety: restore the card if nothing confirmed the play within 8s.
-    // (Was 2.5s — a slow transaction on a phone outlived it, so the card
-    // popped back into the hand and then vanished again once the server
-    // confirmed. Real failures un-hide immediately via `ok === false`.)
-    pendingTimerRef.current = window.setTimeout(() => {
-      setPending((p) => (p?.cardId === id ? null : p));
-      pendingTimerRef.current = null;
-    }, 8000);
-    Promise.resolve(onPlay(index)).then((ok) => {
-      if (ok === false) {
-        setPending((p) => (p?.cardId === id ? null : p));
-      }
-    });
-  }
-
   function handlePointerDown(e: React.PointerEvent, i: number) {
-    if (!onPlay) return;
+    if (!onPlay && !onQueue) return;
     const ok = legal ? legal[i] : true;
     if (!ok) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -253,10 +279,15 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn }: Props) {
     }
 
     setDrag(null);
-    if (!onPlay) return;
-
     if (!moved || dropped) {
-      playWithPending(index);
+      if (onPlay) {
+        // Tapping any card on your turn plays it; a pre-selection is moot.
+        if (queuedId) onQueue?.(null);
+        playWithPending(index);
+      } else if (onQueue) {
+        const id = cardId(hand![index]);
+        onQueue(queuedId === id ? null : id);
+      }
     }
   }
 
@@ -287,6 +318,8 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn }: Props) {
           const isDragging = drag?.index === i && drag.moved;
           const id = cardId(card);
           const isPending = pending?.cardId === id;
+          const isQueued = queuedId === id && !isPending;
+          const liftY = isQueued ? -18 : 0;
 
           const cardKey = `${card.kind}-${i}-${
             card.kind === 'standard' ? `${card.suit}${card.rank}` : card.id
@@ -317,7 +350,7 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn }: Props) {
             position: 'absolute',
             left: '50%',
             bottom: 0,
-            transform: `translate(calc(-50% + ${offset}px), ${rowOffsetY}px) rotate(${angle}deg)`,
+            transform: `translate(calc(-50% + ${offset}px), ${rowOffsetY + liftY}px) rotate(${angle}deg)`,
             transformOrigin: 'bottom center',
             transition: 'transform 0.2s ease-out',
             zIndex: i,
@@ -333,6 +366,8 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn }: Props) {
           return (
             <div
               key={cardKey}
+              data-hand-card={id}
+              data-queued={isQueued ? '' : undefined}
               onPointerDown={(e) => handlePointerDown(e, i)}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
@@ -343,6 +378,7 @@ export function HandDisplay({ hand, legal, onPlay, isMyTurn }: Props) {
                 showGlow && !isDragging && !isPending
                   ? 'animate-legal-glow'
                   : '',
+                isQueued && !isDragging ? 'card-queued' : '',
                 isDragging
                   ? 'ring-4 ring-gold-300 shadow-[0_0_30px_rgba(254,205,70,0.95)]'
                   : '',
